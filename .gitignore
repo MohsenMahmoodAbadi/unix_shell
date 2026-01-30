@@ -53,3 +53,15 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+
+# test files
+test
+
+# history file
+.unixsh_history
+
+# execution file
+unixsh
+pi_estimation
+sudoku_validator
