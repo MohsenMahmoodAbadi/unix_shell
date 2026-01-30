@@ -1,52 +1,79 @@
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
-#include <readline/readline.h>
-#include <unistd.h>
-#include <sys/wait.h>
+#include "shell.h"
 
-char **get_input(char *input);
+int should_run = 1;
+char *history[MAX_HISTORY];
+int history_count = 0;
 
 int main() {
-    char **command;
     char *input;
-    pid_t child_pid;
-    int stat_loc;
+    char *prompt = "uinxsh> ";
+    
+    init_history();
+    setup_signal_handlers();
+    
 
-    while (1) {
-        input = readline("unixsh> ");
-        command = get_input(input);
-
-        child_pid = fork();
-        if (child_pid == 0) {
-            /* Never returns if the call is successful */
-            execvp(command[0], command);
-            printf("This won't be printed if execvp is successul\n");
-        } else {
-            waitpid(child_pid, &stat_loc, WUNTRACED);
+    while (should_run) {
+        input = readline(prompt);
+        
+        if (!input) {
+            printf("\n");
+            break;
         }
-
+        
+        char *trimmed_input = input;
+        while (*trimmed_input == ' ' || *trimmed_input == '\t') {
+            trimmed_input++;
+        }
+        
+        if (strlen(trimmed_input) == 0) {
+            free(input);
+            continue;
+        }
+        
+        add_to_history(trimmed_input);
+        
+        if (strcmp(trimmed_input, "!!") == 0) {
+            char *last_cmd = get_last_command();
+            if (last_cmd) {
+                printf("%s\n", last_cmd);
+                free(input);
+                input = strdup(last_cmd);
+            } else {
+                printf("No commands in history.\n");
+                free(input);
+                continue;
+            }
+        }
+        
+        Command *cmd = parse_command(input);
+        if (cmd) {
+            if (strcmp(cmd->args[0], "exit") == 0) {
+                free_command(cmd);
+                free(input);
+                break;
+            }
+            
+            int pipe_count = 0;
+            char **piped_commands = split_pipes(input, &pipe_count);
+            
+            if (pipe_count > 1) {
+                execute_piped_commands(piped_commands, pipe_count);
+                
+                for (int i = 0; i < pipe_count; i++) {
+                    free(piped_commands[i]);
+                }
+                free(piped_commands);
+            } else {
+                execute_command(cmd);
+            }
+            
+            free_command(cmd);
+        }
+        
         free(input);
-        free(command);
     }
-
+   
+    printf("\nGoodbye!\n");
+    
     return 0;
-}
-
-char **get_input(char *input) {
-    char **command = malloc(8 * sizeof(char *));
-    char *separator = " ";
-    char *parsed;
-    int index = 0;
-
-    parsed = strtok(input, separator);
-    while (parsed != NULL) {
-        command[index] = parsed;
-        index++;
-
-        parsed = strtok(NULL, separator);
-    }
-
-    command[index] = NULL;
-    return command;
 }
